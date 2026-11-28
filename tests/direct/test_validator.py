@@ -30,11 +30,10 @@ def test_explicit_copy_of_the_honest_result_is_accepted(assessed, honest):
     assert assessed.vm.run_validator(leader_result=honest) is True
 
 
-def test_different_wording_of_real_quotes_is_still_accepted(assessed, honest):
-    # quotes are not compared between validators, only checked against the validator's own copy
-    honest["guilt_quote"] = "finds that Kestrel used a radar hack"
-    honest["date_quotes"] = ["The committee reviewed the match of 2026-10-16"]
-    assert assessed.vm.run_validator(leader_result=honest) is True
+def test_a_quote_that_is_only_part_of_a_sentence_is_rejected(assessed, honest):
+    # stored evidence must be a whole numbered sentence of the validator's own copy
+    honest["guilt_quote"] = "Kestrel used a radar hack"
+    assert assessed.vm.run_validator(leader_result=honest) is False
 
 
 # --- a forged leader result is rejected -------------------------------------------------------
@@ -114,18 +113,54 @@ def test_validator_whose_model_downgrades_to_unclear_disagrees(assessed):
     assert assessed.vm.run_validator() is False
 
 
-def test_validator_whose_model_invents_a_quote_ends_up_unclear_and_disagrees(assessed):
+@pytest.mark.parametrize("bad_number", [0, 99, -3])
+def test_validator_whose_model_cites_a_sentence_that_does_not_exist_disagrees(assessed, bad_number):
     assessed.reset()
     assessed.serve()
-    assessed.model(answer(guilt="Kestrel was seen using a radar hack by everyone."))
+    assessed.model(answer(guilt=bad_number))
     assert assessed.vm.run_validator() is False
 
 
-def test_validator_with_other_wording_but_same_decision_agrees(assessed):
+def test_validator_whose_model_cites_a_sentence_without_the_player_disagrees(assessed):
     assessed.reset()
     assessed.serve()
-    assessed.model(answer(guilt="finds that Kestrel used a radar hack during the final map."))
-    assert assessed.vm.run_validator() is True
+    assessed.model(answer(guilt=NEUTRAL_Q))
+    assert assessed.vm.run_validator() is False
+
+
+TWO_SENTENCES = "\n".join([
+    "IronPulse Esports League (fictional league)",
+    "On 2026-10-16 Kestrel used a radar hack during the final map.",
+    "The committee is sure that Kestrel cheated on that day.",
+    "This ruling is final for the purposes of prize distribution.",
+]) + "\n"
+
+
+def two_sentence_world(world):
+    world.register()
+    world.serve(body=TWO_SENTENCES)
+    world.model(answer(guilt=2, dates=(("2026-10-16", 2),), doc=TWO_SENTENCES))
+    cid = world.propose(doc=TWO_SENTENCES)
+    world.assess(cid)
+    return cid
+
+
+def test_validator_citing_another_real_sentence_for_the_same_decision_agrees(world):
+    # the two models point at different sentences, both real and both naming the player:
+    # the compared fields (finding, dates) are equal, so the round is accepted
+    two_sentence_world(world)
+    world.reset()
+    world.serve(body=TWO_SENTENCES)
+    world.model(answer(guilt=3, dates=(("2026-10-16", 2),), doc=TWO_SENTENCES))
+    assert world.vm.run_validator() is True
+
+
+def test_validator_whose_model_reads_the_same_ruling_differently_disagrees(world):
+    two_sentence_world(world)
+    world.reset()
+    world.serve(body=TWO_SENTENCES)
+    world.model(answer("TEAM_COMPLICIT", guilt=2, dates=(("2026-10-16", 2),), doc=TWO_SENTENCES))
+    assert world.vm.run_validator() is False
 
 
 def test_validator_that_sees_a_tampered_document_disagrees(assessed):

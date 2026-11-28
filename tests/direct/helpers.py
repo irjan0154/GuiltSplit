@@ -34,11 +34,32 @@ def sha(data) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def answer(finding="SOLO_VIOLATION", guilt=GUILT_Q, dates=(("2026-10-16", DATE_Q),)):
+def units_of(doc: str):
+    """Independent oracle for the contract's split_units: cut each line after . ! or ?"""
+    out = []
+    for line in doc.splitlines():
+        for part in re.split(r"(?<=[.!?])\s+", line.strip()):
+            part = " ".join(part.split())
+            if part:
+                out.append(part)
+    return out
+
+
+def number(item, doc=DOC):
+    """A sentence text becomes its 1-based number; ints (even wrong ones) pass through."""
+    if isinstance(item, int) and not isinstance(item, bool):
+        return item
+    if item in ("", None):
+        return 0
+    return units_of(doc).index(item) + 1
+
+
+def answer(finding="SOLO_VIOLATION", guilt=GUILT_Q, dates=(("2026-10-16", DATE_Q),), doc=DOC):
+    """What a model answers: sentence NUMBERS. Pass text (looked up in `doc`) or numbers."""
     return {
         "finding": finding,
-        "guilt_quote": guilt,
-        "incident_dates": [{"date": d, "quote": q} for d, q in dates],
+        "guilt_sentence": number(guilt, doc),
+        "incident_dates": [{"date": d, "sentence": number(q, doc)} for d, q in dates],
     }
 
 
@@ -78,7 +99,10 @@ class World:
 
     def model(self, value):
         text = value if isinstance(value, str) else json.dumps(value)
-        self.vm.mock_llm("UNTRUSTED DATA", text)
+        # genlayer-test's mock parses a JSON string into an object before the GenVM v0.4 SDK
+        # sees it, but the real node hands the SDK *text* and the SDK runs json.loads itself.
+        # Encoding once more makes the SDK receive exactly the text a real model would return.
+        self.vm.mock_llm("UNTRUSTED DATA", json.dumps(text))
 
     def reset(self):
         self.vm.clear_mocks()

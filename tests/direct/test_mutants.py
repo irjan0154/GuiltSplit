@@ -21,7 +21,7 @@ DOC2 = DOC + "\n".join(EXTRA) + "\n"
 
 @pytest.fixture
 def norm(gs):
-    return gs.norm_ws(DOC2)
+    return gs.split_units(DOC2)
 
 
 # --- limits at their exact edge -------------------------------------------------------------------
@@ -87,27 +87,27 @@ def test_overlapping_whole_token_occurrences_are_both_counted(gs):
 # --- verify_answer: paths that were not pinned ------------------------------------------------------------
 
 def test_unclear_with_real_quotes_is_stored_empty(gs, norm):
-    got = gs.verify_answer(answer("UNCLEAR", GUILT_Q, ((DAY, DATE_Q),)), norm, HANDLE)
+    got = gs.verify_answer(answer("UNCLEAR", GUILT_Q, ((DAY, DATE_Q),), doc=DOC2), norm, HANDLE)
     assert got == gs.make_result("DECIDED", "", "UNCLEAR", [], "", [])
 
 
 def test_impossible_date_in_a_real_quote_makes_the_answer_unclear(gs, norm):
     q = "The committee notes 2026-02-30 in a clerical error."
-    got = gs.verify_answer(answer("SOLO_VIOLATION", GUILT_Q, (("2026-02-30", q),)), norm, HANDLE)
+    got = gs.verify_answer(answer("SOLO_VIOLATION", GUILT_Q, (("2026-02-30", q),), doc=DOC2), norm, HANDLE)
     assert got["finding"] == "UNCLEAR"
 
 
 def test_date_that_appears_twice_in_its_quote_makes_the_answer_unclear(gs, norm):
     q = "Both 2026-10-16 and 2026-10-16 are the same day."
-    got = gs.verify_answer(answer("SOLO_VIOLATION", GUILT_Q, ((DAY, q),)), norm, HANDLE)
+    got = gs.verify_answer(answer("SOLO_VIOLATION", GUILT_Q, ((DAY, q),), doc=DOC2), norm, HANDLE)
     assert got["finding"] == "UNCLEAR"
 
 
 def test_the_first_quote_for_a_repeated_date_is_kept(gs, norm):
     second = "The match of 2026-10-16 was the final map."
-    got = gs.verify_answer(answer("SOLO_VIOLATION", GUILT_Q, ((DAY, DATE_Q), (DAY, second))), norm, HANDLE)
+    got = gs.verify_answer(answer("SOLO_VIOLATION", GUILT_Q, ((DAY, DATE_Q), (DAY, second)), doc=DOC2), norm, HANDLE)
     assert got["dates"] == [DAY] and got["date_quotes"] == [DATE_Q]
-    got = gs.verify_answer(answer("SOLO_VIOLATION", GUILT_Q, ((DAY, second), (DAY, DATE_Q))), norm, HANDLE)
+    got = gs.verify_answer(answer("SOLO_VIOLATION", GUILT_Q, ((DAY, second), (DAY, DATE_Q)), doc=DOC2), norm, HANDLE)
     assert got["date_quotes"] == [second]
 
 

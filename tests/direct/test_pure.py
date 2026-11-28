@@ -19,17 +19,18 @@ START, END = "2026-10-10", "2026-10-18"
 HANDLE = "Kestrel"
 
 
-def ans(finding="SOLO_VIOLATION", guilt=GUILT, dates=(("2026-10-16", DATE_Q),)):
+def ans(finding="SOLO_VIOLATION", guilt=4, dates=(("2026-10-16", 3),)):
+    """A model answer. Sentence numbers refer to TEXT: 3 = DATE_Q, 4 = GUILT, 5 = a neutral line."""
     return {
         "finding": finding,
-        "guilt_quote": guilt,
-        "incident_dates": [{"date": d, "quote": q} for d, q in dates],
+        "guilt_sentence": guilt,
+        "incident_dates": [{"date": d, "sentence": n} for d, n in dates],
     }
 
 
 @pytest.fixture
-def ntext(gs):
-    return gs.norm_ws(TEXT)
+def units(gs):
+    return gs.split_units(TEXT)
 
 
 # --- hashing -----------------------------------------------------------------
@@ -99,33 +100,70 @@ def test_has_token_and_non_str_inputs(gs):
     assert gs.count_token("x", None) == 0
 
 
-# --- quotes --------------------------------------------------------------------
+# --- sentences: numbering and evidence ---------------------------------------------------------------
 
-def test_quote_ok_accepts_verbatim_and_whitespace_variants(gs, ntext):
-    assert gs.quote_ok(GUILT, ntext) is True
-    assert gs.quote_ok("finds that   Kestrel used a radar hack", ntext) is True
-    assert gs.quote_ok("finds that\nKestrel used a radar hack", ntext) is True
+def test_split_units_cuts_lines_and_sentence_ends(gs, units):
+    assert units == [
+        "IronPulse Esports League (fictional league)",
+        "Anti-Cheat Committee Ruling",
+        DATE_Q,
+        GUILT,
+        "Teammates were not involved in the violation.",
+    ]
+    assert gs.split_units("One thing happened here. Then another one did!  And a third?\nlast words") == [
+        "One thing happened here.", "Then another one did!", "And a third?", "last words",
+    ]
 
 
-@pytest.mark.parametrize("quote", [
-    "kestrel used a radar hack during the final map.",
-    "Kestrel used a wallhack during the final map.",
-    "x" * 12,
-    "short one",
-    "",
-    None,
-    123,
+@pytest.mark.parametrize("text,expected", [
+    ("", []),
+    ("\n\n  \n", []),
+    ("a b   c\r\nd e", ["a b c", "d e"]),
+    ("Version 1.2 is out. Done.", ["Version 1.2 is out.", "Done."]),
+    ("no end", ["no end"]),
+    ("tail.", ["tail."]),
 ])
-def test_quote_ok_rejects(gs, ntext, quote):
-    assert gs.quote_ok(quote, ntext) is False
+def test_split_units_edge_cases(gs, text, expected):
+    assert gs.split_units(text) == expected
 
 
-def test_quote_ok_length_bounds(gs):
-    text = "a" * 500
-    assert gs.quote_ok("a" * 11, text) is False
-    assert gs.quote_ok("a" * 12, text) is True
-    assert gs.quote_ok("a" * 400, text) is True
-    assert gs.quote_ok("a" * 401, text) is False
+def test_split_units_is_deterministic_and_matches_the_test_oracle(gs):
+    from helpers import units_of
+    for text in (TEXT, "A. B. C.\nD", "x!y? z", "  lead and trail  \n\n"):
+        assert gs.split_units(text) == units_of(text) == gs.split_units(text)
+
+
+def test_evidence_ok_accepts_only_real_units_of_usable_length(gs, units):
+    assert gs.evidence_ok(GUILT, units) is True
+    assert gs.evidence_ok("Kestrel used a radar hack", units) is False  # part of a unit
+    assert gs.evidence_ok(GUILT + " ", units) is False  # not the stored form
+    assert gs.evidence_ok("kestrel used a radar hack during the final map.", units) is False
+    assert gs.evidence_ok(None, units) is False
+    assert gs.evidence_ok(123, units) is False
+    assert gs.evidence_ok("", units) is False
+
+
+def test_evidence_ok_length_bounds(gs):
+    assert gs.evidence_ok("a" * 11, ["a" * 11]) is False
+    assert gs.evidence_ok("a" * 12, ["a" * 12]) is True
+    assert gs.evidence_ok("a" * 400, ["a" * 400]) is True
+    assert gs.evidence_ok("a" * 401, ["a" * 401]) is False
+
+
+@pytest.mark.parametrize("number,expected", [
+    (1, "IronPulse Esports League (fictional league)"),
+    (3, DATE_Q), (4, GUILT), (5, "Teammates were not involved in the violation."),
+    (0, None), (-1, None), (6, None), (99, None),
+    (True, None), (False, None), (4.0, None), ("4", None), (None, None),
+])
+def test_unit_at(gs, units, number, expected):
+    assert gs.unit_at(number, units) == expected
+
+
+def test_unit_at_refuses_a_unit_that_is_too_short_or_too_long(gs):
+    assert gs.unit_at(1, ["short one"]) is None
+    assert gs.unit_at(1, ["a" * 401]) is None
+    assert gs.unit_at(1, ["a" * 400]) == "a" * 400
 
 
 # --- identifiers -----------------------------------------------------------------
@@ -429,19 +467,30 @@ def test_decide_solo_roster_one_gives_everything_to_second_place(gs):
 def test_parse_llm_answer_accepts_valid(gs):
     parsed, err = gs.parse_llm_answer(ans())
     assert err == "" and parsed["finding"] == "SOLO_VIOLATION"
-    assert parsed["incident_dates"][0]["date"] == "2026-10-16"
+    assert parsed["guilt_sentence"] == 4
+    assert parsed["incident_dates"] == [{"date": "2026-10-16", "sentence": 3}]
 
 
 def test_parse_llm_answer_accepts_empty_dates(gs):
     assert gs.parse_llm_answer(ans("CLEARED", dates=()))[1] == ""
 
 
-def test_parse_llm_answer_reads_null_as_empty(gs):
+def test_parse_llm_answer_reads_null_as_zero_and_empty(gs):
     parsed, err = gs.parse_llm_answer(
-        {"finding": "UNCLEAR", "guilt_quote": None, "incident_dates": None}
+        {"finding": "UNCLEAR", "guilt_sentence": None, "incident_dates": None}
     )
     assert err == ""
-    assert parsed == {"finding": "UNCLEAR", "guilt_quote": "", "incident_dates": []}
+    assert parsed == {"finding": "UNCLEAR", "guilt_sentence": 0, "incident_dates": []}
+
+
+@pytest.mark.parametrize("raw,number", [
+    (4, 4), ("4", 4), (" 4 ", 4), (4.0, 4), ("004", 4), (0, 0), ("0", 0),
+])
+def test_parse_llm_answer_reads_numbers_the_way_models_write_them(gs, raw, number):
+    parsed, err = gs.parse_llm_answer(ans(guilt=raw, dates=(("2026-10-16", raw),)))
+    assert err == ""
+    assert parsed["guilt_sentence"] == number
+    assert parsed["incident_dates"][0]["sentence"] == number
 
 
 def mutate_answer(**changes):
@@ -453,20 +502,29 @@ def mutate_answer(**changes):
 @pytest.mark.parametrize("obj", [
     None, [], "text", 5,
     {},
-    {"finding": "CLEARED", "guilt_quote": "x"},
+    {"finding": "CLEARED", "guilt_sentence": 1},
     mutate_answer(extra="x"),
     mutate_answer(finding="cleared"),
     mutate_answer(finding="GUILTY"),
     mutate_answer(finding=None),
     mutate_answer(finding=["CLEARED"]),
-    mutate_answer(guilt_quote=5),
+    mutate_answer(guilt_sentence="four"),
+    mutate_answer(guilt_sentence=4.5),
+    mutate_answer(guilt_sentence=True),
+    mutate_answer(guilt_sentence=[4]),
+    mutate_answer(guilt_sentence="1" * 7),
+    mutate_answer(guilt_sentence="-4"),
+    mutate_answer(guilt_quote="Kestrel used a radar hack during the final map."),  # old key
     mutate_answer(incident_dates="2026-10-16"),
     mutate_answer(incident_dates=[{"date": "2026-10-16"}]),
-    mutate_answer(incident_dates=[{"date": "2026-10-16", "quote": "q", "extra": 1}]),
-    mutate_answer(incident_dates=[{"date": 20261016, "quote": "q"}]),
-    mutate_answer(incident_dates=[{"date": "2026-10-16", "quote": None}]),
+    mutate_answer(incident_dates=[{"date": "2026-10-16", "sentence": 3, "extra": 1}]),
+    mutate_answer(incident_dates=[{"date": "2026-10-16", "quote": "text"}]),  # old key
+    mutate_answer(incident_dates=[{"date": 20261016, "sentence": 3}]),
+    mutate_answer(incident_dates=[{"date": "2026-10-16", "sentence": None}]),
+    mutate_answer(incident_dates=[{"date": "2026-10-16", "sentence": "x"}]),
+    mutate_answer(incident_dates=[{"date": "2026-10-16", "sentence": True}]),
     mutate_answer(incident_dates=["2026-10-16"]),
-    mutate_answer(incident_dates=[{"date": "2026-10-1%d" % i, "quote": "q"} for i in range(6)]),
+    mutate_answer(incident_dates=[{"date": "2026-10-1%d" % i, "sentence": 3} for i in range(6)]),
 ])
 def test_parse_llm_answer_rejects(gs, obj):
     parsed, err = gs.parse_llm_answer(obj)
@@ -475,82 +533,87 @@ def test_parse_llm_answer_rejects(gs, obj):
 
 # --- model answer: verification by code --------------------------------------------------------------
 
-def test_verify_accepts_real_quotes_and_dates(gs, ntext):
-    r = gs.verify_answer(ans(), ntext, HANDLE)
+def test_verify_accepts_real_sentences_and_dates(gs, units):
+    r = gs.verify_answer(ans(), units, HANDLE)
     assert (r["outcome"], r["finding"]) == ("DECIDED", "SOLO_VIOLATION")
     assert r["dates"] == ["2026-10-16"] and r["date_quotes"] == [DATE_Q]
     assert r["guilt_quote"] == GUILT
 
 
-def test_verify_stores_normalised_quotes(gs, ntext):
-    wrapped = "finds that\n   Kestrel used a radar hack"
-    r = gs.verify_answer(ans(guilt=wrapped), ntext, HANDLE)
-    assert r["finding"] == "SOLO_VIOLATION"
-    assert r["guilt_quote"] == "finds that Kestrel used a radar hack"
+def test_verify_stores_the_rulings_own_text_never_the_models(gs, units):
+    # the model only supplies numbers, so there is no wording of its own to store
+    r = gs.verify_answer(ans(), units, HANDLE)
+    assert r["guilt_quote"] in units and all(q in units for q in r["date_quotes"])
 
 
-def test_verify_unclear_passes_through_empty(gs, ntext):
-    r = gs.verify_answer(ans("UNCLEAR", guilt="", dates=()), ntext, HANDLE)
+def test_verify_unclear_passes_through_empty(gs, units):
+    r = gs.verify_answer(ans("UNCLEAR", guilt=0, dates=()), units, HANDLE)
+    assert r["finding"] == "UNCLEAR" and r["guilt_quote"] == "" and r["dates"] == []
+    # numbers sent with UNCLEAR are ignored
+    r = gs.verify_answer(ans("UNCLEAR", guilt=4, dates=(("2026-10-16", 3),)), units, HANDLE)
     assert r["finding"] == "UNCLEAR" and r["guilt_quote"] == "" and r["dates"] == []
 
 
-def test_verify_cleared_needs_real_guilt_quote_and_drops_dates(gs, ntext):
-    cleared_q = "Teammates were not involved in the violation."
-    r = gs.verify_answer(ans("CLEARED", guilt=cleared_q), ntext, HANDLE)
+def test_verify_cleared_needs_a_real_sentence_and_drops_dates(gs, units):
+    r = gs.verify_answer(ans("CLEARED", guilt=5), units, HANDLE)
     assert r["finding"] == "CLEARED" and r["dates"] == [] and r["date_quotes"] == []
-    fake = gs.verify_answer(ans("CLEARED", guilt="The player was fully exonerated."), ntext, HANDLE)
-    assert fake["finding"] == "UNCLEAR"
+    assert r["guilt_quote"] == "Teammates were not involved in the violation."
+    for bad in (0, 6, 99, -1):
+        assert gs.verify_answer(ans("CLEARED", guilt=bad), units, HANDLE)["finding"] == "UNCLEAR"
 
 
 @pytest.mark.parametrize("finding", ["TEAM_COMPLICIT", "SOLO_VIOLATION"])
-def test_verify_violation_with_invented_guilt_quote_is_unclear(gs, ntext, finding):
-    r = gs.verify_answer(ans(finding, guilt="Kestrel confessed to using a cheat."), ntext, HANDLE)
+@pytest.mark.parametrize("bad", [0, 6, 99, -1, True, None, "4"])
+def test_verify_violation_with_a_non_existent_guilt_sentence_is_unclear(gs, units, finding, bad):
+    r = gs.verify_answer(ans(finding, guilt=bad), units, HANDLE)
     assert r["finding"] == "UNCLEAR" and r["dates"] == []
 
 
 @pytest.mark.parametrize("dates", [
-    (("2026-10-17", DATE_Q),),
-    (("2026-02-30", "match of 2026-02-30 and then more words"),),
-    (("2026-10-16", "this quote is not in the ruling at all 2026-10-16"),),
-    (("2026-10-16", "Kestrel used a radar hack during the final map."),),
-    (("2026-10-16", "2026-10-16"),),
-    (("2026-10-16", "The committee reviewed 2026-10-16 and again 2026-10-16 ok"),),
+    (("2026-10-17", 3),),   # the sentence does not contain this date
+    (("2026-02-30", 3),),   # not a calendar date
+    (("2026-10-16", 99),),  # no such sentence
+    (("2026-10-16", 0),),
+    (("2026-10-16", 4),),   # sentence 4 has no date
+    (("2026-10-16", True),),
 ])
-def test_verify_bad_date_makes_the_whole_answer_unclear(gs, ntext, dates):
-    r = gs.verify_answer(ans(dates=dates), ntext, HANDLE)
+def test_verify_bad_date_makes_the_whole_answer_unclear(gs, units, dates):
+    r = gs.verify_answer(ans(dates=dates), units, HANDLE)
     assert r["finding"] == "UNCLEAR" and r["dates"] == [] and r["guilt_quote"] == ""
 
 
-def test_verify_one_bad_date_is_never_dropped(gs, ntext):
-    good = ("2026-10-16", DATE_Q)
-    bad = ("2026-08-04", "a made up sentence about 2026-08-04 hacks")
-    r = gs.verify_answer(ans(dates=(good, bad)), ntext, HANDLE)
+def test_verify_a_date_that_appears_twice_in_its_sentence_is_unclear(gs):
+    us = gs.split_units("Kestrel cheated hard. The match of 2026-10-16 and again 2026-10-16 was bad.")
+    r = gs.verify_answer(ans(guilt=1, dates=(("2026-10-16", 2),)), us, HANDLE)
     assert r["finding"] == "UNCLEAR"
 
 
-def test_verify_violation_without_dates_stays_a_violation(gs, ntext):
-    r = gs.verify_answer(ans(dates=()), ntext, HANDLE)
+def test_verify_one_bad_date_is_never_dropped(gs, units):
+    r = gs.verify_answer(ans(dates=(("2026-10-16", 3), ("2026-08-04", 5))), units, HANDLE)
+    assert r["finding"] == "UNCLEAR"
+
+
+def test_verify_violation_without_dates_stays_a_violation(gs, units):
+    r = gs.verify_answer(ans(dates=()), units, HANDLE)
     assert r["finding"] == "SOLO_VIOLATION" and r["dates"] == []
 
 
+TWO_DATES = "Match on 2026-10-17 was dirty today. Match on 2026-10-12 was dirty today. Kestrel cheated hard."
+Q17, Q12 = "Match on 2026-10-17 was dirty today.", "Match on 2026-10-12 was dirty today."
+
+
 def test_verify_dates_sorted_and_deduplicated(gs):
-    text = "Match on 2026-10-17 was dirty today. Match on 2026-10-12 was dirty today. Kestrel cheated hard."
-    nt = gs.norm_ws(text)
-    q17, q12 = "Match on 2026-10-17 was dirty today.", "Match on 2026-10-12 was dirty today."
+    us = gs.split_units(TWO_DATES)
     r = gs.verify_answer(
-        ans(guilt="Kestrel cheated hard.", dates=(("2026-10-17", q17), ("2026-10-12", q12), ("2026-10-17", q17))),
-        nt, HANDLE,
+        ans(guilt=3, dates=(("2026-10-17", 1), ("2026-10-12", 2), ("2026-10-17", 1))), us, HANDLE,
     )
     assert r["dates"] == ["2026-10-12", "2026-10-17"]
-    assert r["date_quotes"] == [q12, q17]
+    assert r["date_quotes"] == [Q12, Q17]
 
 
-def test_verify_date_must_be_a_whole_token_in_its_quote(gs):
-    text = "Incident 2026-10-16-17 was logged. Kestrel cheated hard."
-    r = gs.verify_answer(
-        ans(guilt="Kestrel cheated hard.", dates=(("2026-10-16", "Incident 2026-10-16-17 was logged."),)),
-        gs.norm_ws(text), HANDLE,
-    )
+def test_verify_date_must_be_a_whole_token_in_its_sentence(gs):
+    us = gs.split_units("Incident 2026-10-16-17 was logged. Kestrel cheated hard.")
+    r = gs.verify_answer(ans(guilt=2, dates=(("2026-10-16", 1),)), us, HANDLE)
     assert r["finding"] == "UNCLEAR"
 
 
@@ -564,18 +627,21 @@ def test_make_result_copies_lists(gs):
 # --- consensus rule ---------------------------------------------------------------------------------------
 
 @pytest.fixture
-def leader(gs, ntext):
-    return gs.verify_answer(ans(), ntext, HANDLE)
+def leader(gs, units):
+    return gs.verify_answer(ans(), units, HANDLE)
 
 
-def test_rounds_agree_identical(gs, leader, ntext):
-    assert gs.rounds_agree(leader, copy.deepcopy(leader), ntext, HANDLE) is True
+def test_rounds_agree_identical(gs, leader, units):
+    assert gs.rounds_agree(leader, copy.deepcopy(leader), units, HANDLE) is True
 
 
-def test_rounds_agree_ignores_quote_wording_when_decisive_fields_match(gs, leader, ntext):
-    mine = copy.deepcopy(leader)
-    mine["guilt_quote"] = "finds that Kestrel used a radar hack"
-    assert gs.rounds_agree(leader, mine, ntext, HANDLE) is True
+def test_rounds_agree_ignores_which_sentence_was_cited_when_decisive_fields_match(gs):
+    us = gs.split_units("Kestrel used a radar hack on 2026-10-16. The panel is sure Kestrel cheated that day.")
+    a = gs.verify_answer(ans(guilt=1, dates=(("2026-10-16", 1),)), us, HANDLE)
+    b = gs.verify_answer(ans(guilt=2, dates=(("2026-10-16", 1),)), us, HANDLE)
+    assert a["guilt_quote"] != b["guilt_quote"]
+    assert gs.rounds_agree(a, b, us, HANDLE) is True
+    assert gs.rounds_agree(b, a, us, HANDLE) is True
 
 
 @pytest.mark.parametrize("field,value", [
@@ -585,34 +651,40 @@ def test_rounds_agree_ignores_quote_wording_when_decisive_fields_match(gs, leade
     ("dates", ["2026-10-17"]),
     ("dates", []),
 ])
-def test_rounds_agree_rejects_when_a_decisive_field_differs(gs, leader, ntext, field, value):
+def test_rounds_agree_rejects_when_a_decisive_field_differs(gs, leader, units, field, value):
     mine = copy.deepcopy(leader)
     mine[field] = value
-    assert gs.rounds_agree(leader, mine, ntext, HANDLE) is False
+    assert gs.rounds_agree(leader, mine, units, HANDLE) is False
 
 
-def test_rounds_agree_rejects_forged_leader_quote(gs, leader, ntext):
+def test_rounds_agree_rejects_forged_leader_quote(gs, leader, units):
     forged = copy.deepcopy(leader)
     forged["guilt_quote"] = "Kestrel confessed to using a radar hack."
-    assert gs.rounds_agree(forged, copy.deepcopy(leader), ntext, HANDLE) is False
+    assert gs.rounds_agree(forged, copy.deepcopy(leader), units, HANDLE) is False
 
 
-def test_rounds_agree_rejects_forged_date_quote(gs, leader, ntext):
+def test_rounds_agree_rejects_forged_date_quote(gs, leader, units):
     forged = copy.deepcopy(leader)
     forged["date_quotes"] = ["The match of 2026-10-16 was a decisive one."]
-    assert gs.rounds_agree(forged, copy.deepcopy(leader), ntext, HANDLE) is False
+    assert gs.rounds_agree(forged, copy.deepcopy(leader), units, HANDLE) is False
 
 
 def test_rounds_agree_rejects_quote_missing_from_validators_own_copy(gs, leader):
-    other_doc = gs.norm_ws("A different document that says nothing relevant about anyone.")
+    other_doc = gs.split_units("A different document that says nothing relevant about anyone.")
     assert gs.rounds_agree(leader, copy.deepcopy(leader), other_doc, HANDLE) is False
 
 
-def test_rounds_agree_rejects_unnormalised_stored_quote(gs, ntext):
-    leader = gs.verify_answer(ans(), ntext, HANDLE)
-    leader["guilt_quote"] = "Kestrel used a radar hack  during the final map."
-    mine = gs.verify_answer(ans(), ntext, HANDLE)
-    assert gs.rounds_agree(leader, mine, ntext, HANDLE) is False
+@pytest.mark.parametrize("quote", [
+    "Kestrel used a radar hack during the final map",      # lost its full stop
+    "Kestrel used a radar hack  during the final map.",    # not in stored form
+    "used a radar hack during the final map.",             # only the end of a sentence
+    "finds that Kestrel used a radar hack during the final map.",  # spans two units
+])
+def test_rounds_agree_rejects_a_stored_quote_that_is_not_a_whole_unit(gs, units, quote):
+    leader = gs.verify_answer(ans(), units, HANDLE)
+    mine = copy.deepcopy(leader)
+    leader["guilt_quote"] = quote
+    assert gs.rounds_agree(leader, mine, units, HANDLE) is False
 
 
 @pytest.mark.parametrize("breaker", [
@@ -623,93 +695,87 @@ def test_rounds_agree_rejects_unnormalised_stored_quote(gs, ntext):
     lambda r: r.update(date_quotes=[5]),
     lambda r: r.update(guilt_quote=None),
 ])
-def test_rounds_agree_rejects_malformed_leader(gs, leader, ntext, breaker):
+def test_rounds_agree_rejects_malformed_leader(gs, leader, units, breaker):
     bad = copy.deepcopy(leader)
     breaker(bad)
-    assert gs.rounds_agree(bad, copy.deepcopy(leader), ntext, HANDLE) is False
+    assert gs.rounds_agree(bad, copy.deepcopy(leader), units, HANDLE) is False
 
 
 @pytest.mark.parametrize("leader_value", [None, [], "x", 5])
-def test_rounds_agree_rejects_non_dict_leader(gs, leader, ntext, leader_value):
-    assert gs.rounds_agree(leader_value, leader, ntext, HANDLE) is False
+def test_rounds_agree_rejects_non_dict_leader(gs, leader, units, leader_value):
+    assert gs.rounds_agree(leader_value, leader, units, HANDLE) is False
 
 
 def test_rounds_agree_rejects_unsorted_or_mismatched_dates(gs):
-    text = "Match on 2026-10-17 was dirty today. Match on 2026-10-12 was dirty today. Kestrel cheated hard."
-    nt = gs.norm_ws(text)
-    q17, q12 = "Match on 2026-10-17 was dirty today.", "Match on 2026-10-12 was dirty today."
-    good = gs.make_result("DECIDED", "", "SOLO_VIOLATION", ["2026-10-12", "2026-10-17"], "Kestrel cheated hard.", [q12, q17])
-    assert gs.rounds_agree(good, copy.deepcopy(good), nt, HANDLE) is True
-    unsorted = gs.make_result("DECIDED", "", "SOLO_VIOLATION", ["2026-10-17", "2026-10-12"], "Kestrel cheated hard.", [q17, q12])
-    assert gs.rounds_agree(unsorted, copy.deepcopy(unsorted), nt, HANDLE) is False
-    short = gs.make_result("DECIDED", "", "SOLO_VIOLATION", ["2026-10-12", "2026-10-17"], "Kestrel cheated hard.", [q12])
-    assert gs.rounds_agree(short, copy.deepcopy(short), nt, HANDLE) is False
-    swapped = gs.make_result("DECIDED", "", "SOLO_VIOLATION", ["2026-10-12", "2026-10-17"], "Kestrel cheated hard.", [q17, q12])
-    assert gs.rounds_agree(swapped, copy.deepcopy(swapped), nt, HANDLE) is False
+    us = gs.split_units(TWO_DATES)
+    guilt = "Kestrel cheated hard."
+    good = gs.make_result("DECIDED", "", "SOLO_VIOLATION", ["2026-10-12", "2026-10-17"], guilt, [Q12, Q17])
+    assert gs.rounds_agree(good, copy.deepcopy(good), us, HANDLE) is True
+    unsorted = gs.make_result("DECIDED", "", "SOLO_VIOLATION", ["2026-10-17", "2026-10-12"], guilt, [Q17, Q12])
+    assert gs.rounds_agree(unsorted, copy.deepcopy(unsorted), us, HANDLE) is False
+    short = gs.make_result("DECIDED", "", "SOLO_VIOLATION", ["2026-10-12", "2026-10-17"], guilt, [Q12])
+    assert gs.rounds_agree(short, copy.deepcopy(short), us, HANDLE) is False
+    swapped = gs.make_result("DECIDED", "", "SOLO_VIOLATION", ["2026-10-12", "2026-10-17"], guilt, [Q17, Q12])
+    assert gs.rounds_agree(swapped, copy.deepcopy(swapped), us, HANDLE) is False
 
 
-def test_rounds_agree_cleared_must_not_carry_dates(gs, ntext):
+def test_rounds_agree_cleared_must_not_carry_dates(gs, units):
     q = "Teammates were not involved in the violation."
     ok = gs.make_result("DECIDED", "", "CLEARED", [], q, [])
-    assert gs.rounds_agree(ok, copy.deepcopy(ok), ntext, HANDLE) is True
+    assert gs.rounds_agree(ok, copy.deepcopy(ok), units, HANDLE) is True
     bad = gs.make_result("DECIDED", "", "CLEARED", ["2026-10-16"], q, [DATE_Q])
-    assert gs.rounds_agree(bad, copy.deepcopy(bad), ntext, HANDLE) is False
+    assert gs.rounds_agree(bad, copy.deepcopy(bad), units, HANDLE) is False
 
 
-def test_rounds_agree_non_decided_results_must_store_nothing(gs, ntext):
+def test_rounds_agree_non_decided_results_must_store_nothing(gs, units):
     retry = gs.make_result("RETRY", "HASH_MISMATCH", "", [], "", [])
-    assert gs.rounds_agree(retry, copy.deepcopy(retry), ntext, HANDLE) is True
+    assert gs.rounds_agree(retry, copy.deepcopy(retry), units, HANDLE) is True
     stuffed = gs.make_result("RETRY", "HASH_MISMATCH", "", [], GUILT, [])
-    assert gs.rounds_agree(stuffed, copy.deepcopy(stuffed), ntext, HANDLE) is False
+    assert gs.rounds_agree(stuffed, copy.deepcopy(stuffed), units, HANDLE) is False
     undetermined = gs.make_result("UNDETERMINED", "PLAYER_NOT_IN_RULING", "", [], "", [])
-    assert gs.rounds_agree(undetermined, copy.deepcopy(undetermined), ntext, HANDLE) is True
+    assert gs.rounds_agree(undetermined, copy.deepcopy(undetermined), units, HANDLE) is True
 
 
-def test_rounds_agree_unclear_must_store_nothing(gs, ntext):
+def test_rounds_agree_unclear_must_store_nothing(gs, units):
     unclear = gs.make_result("DECIDED", "", "UNCLEAR", [], "", [])
-    assert gs.rounds_agree(unclear, copy.deepcopy(unclear), ntext, HANDLE) is True
+    assert gs.rounds_agree(unclear, copy.deepcopy(unclear), units, HANDLE) is True
     stuffed = gs.make_result("DECIDED", "", "UNCLEAR", [], GUILT, [])
-    assert gs.rounds_agree(stuffed, copy.deepcopy(stuffed), ntext, HANDLE) is False
+    assert gs.rounds_agree(stuffed, copy.deepcopy(stuffed), units, HANDLE) is False
 
 
-def test_rounds_agree_rejects_unknown_finding(gs, ntext):
+def test_rounds_agree_rejects_unknown_finding(gs, units):
     weird = gs.make_result("DECIDED", "", "GUILTY", [], "", [])
-    assert gs.rounds_agree(weird, copy.deepcopy(weird), ntext, HANDLE) is False
+    assert gs.rounds_agree(weird, copy.deepcopy(weird), units, HANDLE) is False
 
 
-# --- attribution: a guilty finding must quote a sentence that names the player -----------------
+# --- attribution: a guilty finding must cite a sentence that names the player -----------------
 
-def test_verify_guilty_quote_must_name_the_player(gs, ntext):
+def test_verify_guilty_sentence_must_name_the_player(gs, units):
     # a real sentence of the ruling, but it does not mention Kestrel
-    r = gs.verify_answer(ans(guilt="Teammates were not involved in the violation."), ntext, HANDLE)
+    r = gs.verify_answer(ans(guilt=5), units, HANDLE)
     assert r["finding"] == "UNCLEAR" and r["dates"] == [] and r["guilt_quote"] == ""
 
 
-def test_verify_guilty_quote_about_another_player_is_unclear(gs, ntext):
-    # the model quotes Kestrel's sentence while the case is about Quill
-    r = gs.verify_answer(ans("TEAM_COMPLICIT"), ntext, "Quill")
+def test_verify_guilty_sentence_about_another_player_is_unclear(gs, units):
+    # the model cites Kestrel's sentence while the case is about Quill
+    r = gs.verify_answer(ans("TEAM_COMPLICIT"), units, "Quill")
     assert r["finding"] == "UNCLEAR"
 
 
 def test_verify_a_longer_handle_does_not_count_as_the_player(gs):
-    text = "Kestrel-2 used a radar hack during the final map. The match of 2026-10-16 was reviewed."
-    r = gs.verify_answer(
-        ans(guilt="Kestrel-2 used a radar hack during the final map.",
-            dates=(("2026-10-16", "The match of 2026-10-16 was reviewed."),)),
-        gs.norm_ws(text),
-        HANDLE,
-    )
+    us = gs.split_units("Kestrel-2 used a radar hack during the final map. The match of 2026-10-16 was reviewed.")
+    r = gs.verify_answer(ans(guilt=1, dates=(("2026-10-16", 2),)), us, HANDLE)
     assert r["finding"] == "UNCLEAR"
 
 
-def test_verify_cleared_does_not_need_the_handle_in_the_quote(gs, ntext):
-    r = gs.verify_answer(ans("CLEARED", guilt="Teammates were not involved in the violation.", dates=()), ntext, HANDLE)
+def test_verify_cleared_does_not_need_the_handle_in_the_sentence(gs, units):
+    r = gs.verify_answer(ans("CLEARED", guilt=5, dates=()), units, HANDLE)
     assert r["finding"] == "CLEARED"
 
 
-def test_rounds_agree_rejects_leader_guilt_quote_that_does_not_name_the_player(gs, ntext):
+def test_rounds_agree_rejects_leader_guilt_quote_that_does_not_name_the_player(gs, units):
     leader = gs.make_result(
         "DECIDED", "", "SOLO_VIOLATION", ["2026-10-16"],
         "Teammates were not involved in the violation.", [DATE_Q],
     )
-    assert gs.rounds_agree(leader, copy.deepcopy(leader), ntext, HANDLE) is False
+    assert gs.rounds_agree(leader, copy.deepcopy(leader), units, HANDLE) is False

@@ -11,10 +11,10 @@ Everything in this repository is fictional: the *IronPulse Esports League*, its 
 | | |
 |---|---|
 | Network | studio.genlayer.com (StudioNet) |
-| Runner pin | `py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6` |
+| Runner pin | `py-genlayer:kzybg95x1gn21dw72m7hyg0maaap04n4nx55j9yt6fkdqxtz6bz0` (GenVM v0.4, the runner announced for new contracts in Studio v0.123) |
 | Contract address | **not deployed yet**: filled in after the live run |
 | Live run | **not done yet**: six scenarios planned, one run each |
-| Local verification | 606 tests, linter clean, 272 of 276 mutants killed (see [Verification](#verification)) |
+| Local verification | 661 tests, static lint clean, mutation run: 296 mutants, 288 killed, 8 explained survivors (see [Verification](#verification)) |
 
 This table is filled only with what was observed. The live record, including incidents, goes into [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
@@ -32,25 +32,25 @@ A contract cannot fetch a web page and cannot tell whether a sentence convicts o
 
 - **Reading the ruling.** Without GenVM web access the contract has no way to see the document. Someone would have to push the text in, and the pusher could pick the version.
 - **Understanding the ruling.** "The committee found no evidence that the teammates knew" versus "the committee finds the whole roster complicit" cannot be told apart by string matching. That needs a model.
-- **Trusting one reader.** Replace validators with one backend calling one model and the payout depends on that server's availability, its prompt and its honesty. Here every validator re-downloads the document, re-asks the model and re-verifies the leader's quotes before the result is accepted.
+- **Trusting one reader.** Replace validators with one backend calling one model and the payout depends on that server's availability, its prompt and its honesty. Here every validator re-downloads the document, re-asks the model and re-verifies the leader's stored sentences before the result is accepted.
 
 ### Why this is not a rejected pattern
 
 | Pattern the portal rejects | Answer |
 |---|---|
-| Basic example or plain data storage | The stored data is a verified verdict with evidence (quotes and dates), and the contract enforces a state machine around it: slots, retries, withdrawal, exhaustion. |
-| Thin wrapper around a model call | The model answers a closed question (four values) about one player. Code checks every quote against the document, checks every date, and computes the verdict and the money itself. The model never sees the event window or the roster size. |
-| Validators that only check the answer's format | A validator redoes the whole round (download, hash check, model call, verification) and compares the decisive fields. It also re-verifies the leader's stored quotes against its own copy of the document. |
+| Basic example or plain data storage | The stored data is a verified verdict with evidence (sentences and dates), and the contract enforces a state machine around it: slots, retries, withdrawal, exhaustion. |
+| Thin wrapper around a model call | The model answers a closed question (four values) about one player and returns only sentence numbers. Code takes the sentences from the document, checks every date, and computes the verdict and the money itself. The model never sees the event window or the roster size. |
+| Validators that only check the answer's format | A validator redoes the whole round (download, hash check, model call, verification) and compares the decisive fields. It also re-verifies the leader's stored sentences against its own numbered copy of the document. |
 | Copy of a template | The mechanism is its own: attribution of guilt to a named player, window logic on proven incident dates, and fail-closed handling where doubt never produces a penalty. |
-| "AI decides X" with no checkable condition | Every positive claim needs a verbatim quote from a hash-pinned document, and the date inside it must be a real calendar date appearing exactly once in its quote. |
+| "AI decides X" with no checkable condition | Every positive claim must point at a real numbered sentence of a hash-pinned document, and the date inside it must be a real calendar date appearing exactly once in that sentence. |
 
 ## Boundary: who owns what
 
 | Owner | Does |
 |---|---|
-| Code | Input validation, URL filter and pinned ruling folder, hash check, whole-token player match, quote and date verification, calendar arithmetic, event window, verdict table, basis-point shares, state machine, storage. |
-| Model | Reads one ruling and returns `finding` (`TEAM_COMPLICIT`, `SOLO_VIOLATION`, `CLEARED`, `UNCLEAR`), one supporting `guilt_quote`, and the incident dates with a quote for each. Nothing else. |
-| Validators | Repeat the round independently and agree only if the decisive fields match and the leader's stored quotes are real. |
+| Code | Input validation, URL filter and pinned ruling folder, hash check, numbering of the ruling's sentences, whole-token player match, sentence and date verification, calendar arithmetic, event window, verdict table, basis-point shares, state machine, storage. |
+| Model | Reads one numbered ruling and returns `finding` (`TEAM_COMPLICIT`, `SOLO_VIOLATION`, `CLEARED`, `UNCLEAR`), the number of one supporting sentence (`guilt_sentence`), and the incident dates with a sentence number for each. Nothing else. |
+| Validators | Repeat the round independently and agree only if the decisive fields match and the leader's stored sentences are real. |
 
 ## Cases and verdicts
 
@@ -85,7 +85,7 @@ Shares are integer basis points summing to 10000. The player's equal share is `1
 | `assess` | write | Run the consensus round and settle the case. |
 | `withdraw` | write | Close an open case. |
 | `get_event` | view | Event data, including `organizer`. |
-| `get_case` | view | Everything about a case, including stored quotes and dates. |
+| `get_case` | view | Everything about a case, including the stored evidence sentences and dates. |
 | `is_resolved` | view | `True` once the case holds a verdict that moves money. |
 | `get_split_bps` | view | Player, teammates and second-place shares; all zero until resolved. |
 | `is_penalty_applied` | view | `True` for the two forfeit verdicts. |
@@ -94,11 +94,11 @@ Shares are integer basis points summing to 10000. The player's equal share is `1
 
 ## Consensus
 
-The leader and every validator run the same function: download, check size and hash, require the player handle as a whole token, ask the model, verify quotes and dates. Validators compare the decisive fields and re-verify what the leader stored. The full rule set, failure paths and worked examples are in [`docs/CONSENSUS.md`](docs/CONSENSUS.md).
+The leader and every validator run the same function: download, check size and hash, number the sentences, require the player handle as a whole token, ask the model, verify sentence numbers and dates. Validators compare the decisive fields and re-verify what the leader stored. The full rule set, failure paths and worked examples are in [`docs/CONSENSUS.md`](docs/CONSENSUS.md).
 
 | | Validators must agree on | May differ, but must be valid |
 |---|---|---|
-| Round result | `outcome`, `reason`, `finding`, `dates` | Wording of `guilt_quote` and of date quotes: each is only checked against the validator's own copy of the document |
+| Round result | `outcome`, `reason`, `finding`, `dates` | Which sentence was cited as evidence: each stored sentence is only checked against the validator's own numbered copy of the document |
 | Failed round | Error class for `[EXPECTED]` and `[EXTERNAL]`, compared exactly | Wording of `[TRANSIENT]` errors: two transient failures agree |
 | Model failure | Never agree (a new leader is chosen) | |
 
@@ -110,28 +110,30 @@ An escrow reads three things for a case id: `is_resolved(case_id)`, then `get_sp
 
 | Check | Result | How to reproduce |
 |---|---|---|
-| Direct Mode tests | 606 passed | `pytest` |
-| Linter | passed, 11 methods (7 view, 4 write) | `genvm-lint check contracts/guilt_split.py` |
-| Mutation run | 276 mutants, 272 killed, 4 explained survivors | `python scripts/mutate.py` (about 15 minutes) |
+| Direct Mode tests | 661 passed (genlayer-test 0.30.2, GenVM v0.4 SDK) | `pytest` |
+| Linter | static checks pass (3 of 3); the schema-validation step cannot run because genvm-linter 0.11.0 does not load the v0.4 SDK, so the schema was checked only by Direct Mode loading the contract and by Studio at deploy | `genvm-lint check contracts/guilt_split.py` |
+| Mutation run | 296 mutants, 288 killed, 8 explained survivors | `python scripts/mutate.py` |
 | Fixtures and manifest | hashes match files | `python scripts/make_manifest.py --check` |
 | Live run in Studio | not done yet | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) |
 
-The four surviving mutants are redundant guards; the reason for each is written in [`docs/MUTATION.md`](docs/MUTATION.md). Direct Mode uses mocked models and a mocked web: it runs no real consensus, no real model and no closure serialization by GenVM. Only the live run shows those.
+The eight surviving mutants are redundant guards or defensive code; the reason for each is written in [`docs/MUTATION.md`](docs/MUTATION.md). Direct Mode uses mocked models and a mocked web: it runs no real consensus, no real model and no closure serialization by GenVM. Only the live run shows those.
 
 ## Limitations
 
 1. **The organizer is not authenticated.** Anyone can register an event id. An escrow must check `get_event(id)["organizer"]`.
 2. **The ruling folder pins the path, not the author.** On shared hosting (the demo uses raw.githubusercontent.com) the `ruling_base` prefix stops a case from pointing elsewhere, but does not prove who wrote the file. The contract sees bytes at a URL whose hash the proposer claimed.
-3. **Injection inside the ruling can still sway the model.** The text is passed as marked untrusted data, answers use a closed set, quotes must be real, and every validator reruns the round. A planted sentence that the model quotes as evidence is a real quote; a test documents this. Independent validators are the defense, not the quote check.
+3. **Injection inside the ruling can still sway the model.** The text is passed as marked untrusted data, answers use a closed set, cited sentences must be real, and every validator reruns the round. A planted sentence that the model cites as evidence is a real sentence; a test documents this. Independent validators are the defense, not the citation check.
 4. **UTF-8 text only.** PDF and HTML rulings are not read.
 5. **Equal split.** The pool is divided equally by roster size; the violator's share goes to second place when the player alone is guilty. Real prize rules are richer.
 6. **Handles are case-sensitive and whole-token.** `Kestrel-2` is a different handle from `Kestrel`.
-7. **Dates come from the model, then are verified.** Up to five incident dates; each must appear exactly once in its quote. A finding without dates is `UNDETERMINED`.
+7. **Dates come from the model, then are verified.** Up to five incident dates; each must appear exactly once in its sentence. A finding without dates is `UNDETERMINED`.
 8. **Oversize or non-UTF-8 documents revert the call.** The case stays open until withdrawn.
 9. **One live run per scenario.** Stability across repeated runs has not been measured.
 10. **No funds.** The contract holds nothing and has no escrow integration.
-11. **Runner pin.** The contract pins one GenVM runner hash for studio.genlayer.com. A network upgrade may require a new pin.
+11. **Runner pin.** The contract pins the GenVM v0.4 runner hash named in the Studio v0.123 announcement. A network upgrade may require a new pin.
 12. **Window and roster bounds.** Windows up to 60 days, rosters of 1 to 10.
+13. **Sentence rule.** The ruling is numbered line by line and cut after `.`, `!` or `?`. A sentence the source wraps over two lines, or one longer than 400 characters, cannot be cited, so such a ruling ends `UNDETERMINED` rather than guilty. At most 200 sentences per ruling.
+14. **Validators can still disagree.** Models may read an ambiguous ruling differently; a transaction can finish with GenVM `SUCCESS` while the Consensus Result is "Undetermined" and nothing changes. Only the live record shows how often this happened.
 
 ## Repository layout
 
@@ -167,4 +169,4 @@ genvm-lint check contracts/guilt_split.py
 python scripts/make_manifest.py --check
 ```
 
-The contract pins its runner on the first line. Re-verify the pin by pasting the header into Studio before deploying.
+The contract pins its runner on the first line and uses the GenVM v0.4 API (`import genlayer as gl`). Re-verify the pin by deploying in Studio before relying on it.

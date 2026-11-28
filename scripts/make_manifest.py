@@ -4,6 +4,7 @@
   python scripts/make_manifest.py                      write manifest.json (no URLs)
   python scripts/make_manifest.py --check              fail if manifest.json is stale
   python scripts/make_manifest.py --base-url URL       also write manifest.live.json
+  ... --event-id ID                                    use another event id in manifest.live.json
 
 manifest.json lists every fixture with its SHA-256 and the expected result.
 manifest.live.json adds the public ruling URL for each file. Build it only after
@@ -57,7 +58,7 @@ def fixture_path(name: str) -> Path:
     return FIXTURES / ("ruling-%s.txt" % name)
 
 
-def build(base_url=None) -> dict:
+def build(base_url=None, event_id=None) -> dict:
     scenarios = []
     for n, spec in enumerate(SCENARIOS, start=1):
         path = fixture_path(spec["name"])
@@ -85,6 +86,8 @@ def build(base_url=None) -> dict:
     manifest = {"event": dict(EVENT), "player_handle": PLAYER_HANDLE, "scenarios": scenarios}
     if base_url is not None:
         manifest["event"]["ruling_base"] = base_url
+    if event_id is not None:
+        manifest["event"]["event_id"] = event_id
     return manifest
 
 
@@ -104,6 +107,7 @@ def check_base_url(url: str) -> str:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--base-url", help="public base of the fixtures folder, pinned to a commit")
+    ap.add_argument("--event-id", help="event id for manifest.live.json (default: the one in manifest.json)")
     ap.add_argument("--check", action="store_true", help="exit 1 if manifest.json is out of date")
     args = ap.parse_args(argv)
 
@@ -119,7 +123,7 @@ def main(argv=None) -> int:
     target.write_text(plain, encoding="utf-8", newline="\n")
     print("wrote manifest.json")
     if args.base_url:
-        live = render(build(check_base_url(args.base_url)))
+        live = render(build(check_base_url(args.base_url), args.event_id))
         (ROOT / "manifest.live.json").write_text(live, encoding="utf-8", newline="\n")
         print("wrote manifest.live.json")
     return 0

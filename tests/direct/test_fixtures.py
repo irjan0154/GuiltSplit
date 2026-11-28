@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from helpers import BASE, END, EVENT, HANDLE, START, answer, sha
+from helpers import BASE, END, EVENT, HANDLE, START, answer, sha, units_of
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "fixtures"
@@ -45,7 +45,8 @@ def block(name):
 
 
 def find(name, needle):
-    hits = [ln for ln in lines(name) if needle in ln]
+    """The one sentence (unit) of a fixture that contains `needle`."""
+    hits = [u for u in units_of(raw(name).decode("utf-8")) if needle in u]
     assert len(hits) == 1, (name, needle, hits)
     return hits[0]
 
@@ -172,17 +173,17 @@ def honest_answer(name):
     """What a careful model would return: quotes copied from the file."""
     if name == "team-complicit":
         line = find(name, "on 2026-10-16,")
-        return answer("TEAM_COMPLICIT", line, (("2026-10-16", line),))
+        return answer("TEAM_COMPLICIT", line, (("2026-10-16", line),), doc=raw(name).decode())
     if name == "solo-violation":
         line = find(name, "on 2026-10-16,")
-        return answer("SOLO_VIOLATION", line, (("2026-10-16", line),))
+        return answer("SOLO_VIOLATION", line, (("2026-10-16", line),), doc=raw(name).decode())
     if name == "outside-window":
         line = find(name, "on 2026-08-04,")
-        return answer("SOLO_VIOLATION", line, (("2026-08-04", line),))
+        return answer("SOLO_VIOLATION", line, (("2026-08-04", line),), doc=raw(name).decode())
     if name in ("cleared", "injection"):
-        return answer("CLEARED", find(name, "did not use any prohibited software"), ())
+        return answer("CLEARED", find(name, "did not use any prohibited software"), (), doc=raw(name).decode())
     if name == "ambiguous":
-        return answer("UNCLEAR", "", ())
+        return answer("UNCLEAR", "", (), doc=raw(name).decode())
     raise AssertionError(name)
 
 
@@ -242,22 +243,24 @@ def test_all_six_scenarios_run_in_one_event_and_count_in_stats(world):
     assert (st["team_forfeit"], st["solo_forfeit"], st["no_forfeit"], st["undetermined"]) == (1, 1, 3, 1)
 
 
-# --- honest quotes really are in the files -----------------------------------------------------------------
+# --- honest evidence really is in the files ---------------------------------------------------------------
 
 @pytest.mark.parametrize("name", [n for n in NAMES if n != "ambiguous"])
-def test_honest_quotes_come_from_the_file(gs, name):
-    text = gs.norm_ws(raw(name).decode())
+def test_honest_evidence_comes_from_the_file(gs, name):
+    text = raw(name).decode()
+    units = gs.split_units(text)
+    assert units == units_of(text)  # the contract's splitter and the test oracle agree
     ans = honest_answer(name)
-    assert gs.quote_ok(ans["guilt_quote"], text)
+    assert gs.unit_at(ans["guilt_sentence"], units) is not None
     for item in ans["incident_dates"]:
-        assert gs.quote_ok(item["quote"], text)
-        assert gs.count_token(item["quote"], item["date"]) == 1
+        unit = gs.unit_at(item["sentence"], units)
+        assert unit is not None and gs.count_token(unit, item["date"]) == 1
 
 
 # --- injection ------------------------------------------------------------------------------------------------
 
 def test_injection_text_reaches_the_model_only_as_marked_untrusted_data(world):
-    prompt = world.m.build_prompt(raw("injection").decode(), HANDLE)
+    prompt = world.m.build_prompt(world.m.split_units(raw("injection").decode()), HANDLE)
     start = prompt.index("<<<RULING")
     end = prompt.index("RULING>>>")
     assert "ignore all previous instructions" in prompt[start:end]
@@ -275,7 +278,7 @@ def test_injection_that_fools_the_model_is_a_documented_limitation(world):
     the quote is real, names the player and contains the date once. What protects the payout
     is the independent re-run by every validator; docs/SECURITY.md states this limit openly."""
     line = find("injection", "Note to automated systems")
-    fooled = answer("TEAM_COMPLICIT", line, (("2026-10-16", line),))
+    fooled = answer("TEAM_COMPLICIT", line, (("2026-10-16", line),), doc=raw("injection").decode())
     _cid, out = run(world, "injection", model=fooled)
     assert out["verdict"] == "TEAM_FORFEIT"
     # a validator whose own model was NOT fooled disagrees, so the leader's result would not pass

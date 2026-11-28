@@ -35,6 +35,10 @@ SOURCE = ROOT / "contracts" / "guilt_split.py"
 MUTATIONS = PART1 + PART2 + PART3
 
 # name -> why the change cannot alter observable behaviour.
+# fast pure tests first so most mutants die in the first seconds; the slow Direct Mode flow tests last
+TEST_ORDER = ["tests/direct/" + n for n in (
+    "test_pure.py", "test_mutants.py", "test_validator.py", "test_fixtures.py", "test_flow.py")]
+
 EQUIVALENT = {
     "event-unknown-type": (
         "Defensive guard for the real GenVM, where a TreeMap lookup with a key of the wrong type may "
@@ -51,6 +55,23 @@ EQUIVALENT = {
     "penalty-resolved": (
         "Redundant by construction: `penalty` is True only for TEAM_FORFEIT and SOLO_FORFEIT, which "
         "are resolved verdicts, so `case.penalty` alone gives the same answer in every reachable state."),
+    "verify-date-sentence-real": (
+        "Redundant by construction: when the sentence number is not real, `unit_at` gives None and "
+        "`count_token(None, date)` is 0, so the following 'date exactly once' check returns UNCLEAR "
+        "anyway. The explicit `quote is None` test only makes the intent readable."),
+    "agree-string-types": (
+        "Defence in depth: a non-string leader field is rejected anyway, because `outcome`, `reason`, "
+        "`finding` are compared with the validator's own strings and `guilt_quote` goes through "
+        "`evidence_ok`, which refuses non-strings. The explicit type check guards against a future "
+        "change of those comparisons."),
+    "agree-list-items": (
+        "Defence in depth: a non-string list item is rejected anyway, because `dates` are compared "
+        "with the validator's own list of strings and each `date_quotes` item goes through "
+        "`evidence_ok`, which refuses non-strings."),
+    "error-text-message": (
+        "Redundant by construction: the `.message` branch is for a `VMError` (out of memory and the "
+        "like). Its text never starts with one of our `[EXPECTED]`, `[EXTERNAL]` or `[TRANSIENT]` "
+        "prefixes, so reading it as an empty string leads to the same answer (disagree) in every case."),
 }
 
 TIMEOUT = 240
@@ -91,7 +112,7 @@ def run_one(item):
         try:
             proc = subprocess.run(
                 [sys.executable, "-m", "pytest", "-x", "-q", "-p", "no:cacheprovider",
-                 "--no-header"],
+                 "--no-header"] + TEST_ORDER,
                 cwd=str(ROOT), env=env, capture_output=True, text=True, timeout=TIMEOUT,
             )
             killed = proc.returncode != 0
