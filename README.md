@@ -12,8 +12,8 @@ Everything in this repository is fictional: the *IronPulse Esports League*, its 
 |---|---|
 | Network | studio.genlayer.com (StudioNet) |
 | Runner pin | `py-genlayer:kzybg95x1gn21dw72m7hyg0maaap04n4nx55j9yt6fkdqxtz6bz0` (GenVM v0.4, the runner announced for new contracts in Studio v0.123) |
-| Contract address | **not deployed yet**: filled in after the live run |
-| Live run | **not done yet**: six scenarios planned, one run each |
+| Contract address | `0xC8A6F0d7284E08413ff5f3173177F3888C908f88` ([explorer](https://explorer-studio.genlayer.com/address/0xC8A6F0d7284E08413ff5f3173177F3888C908f88)) |
+| Live run | Six scenarios, expected result for each. Scenario 6 needed a second `assess` after a first attempt failed to reach consensus; scenario 4 had one dissenting vote. Details and transaction hashes in the live record |
 | Local verification | 661 tests, static lint clean, mutation run: 296 mutants, 288 killed, 8 explained survivors (see [Verification](#verification)) |
 
 This table is filled only with what was observed. The live record, including incidents, goes into [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
@@ -114,7 +114,7 @@ An escrow reads three things for a case id: `is_resolved(case_id)`, then `get_sp
 | Linter | static checks pass (3 of 3); the schema-validation step cannot run because genvm-linter 0.11.0 does not load the v0.4 SDK, so the schema was checked only by Direct Mode loading the contract and by Studio at deploy | `genvm-lint check contracts/guilt_split.py` |
 | Mutation run | 296 mutants, 288 killed, 8 explained survivors | `python scripts/mutate.py` |
 | Fixtures and manifest | hashes match files | `python scripts/make_manifest.py --check` |
-| Live run in Studio | not done yet | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) |
+| Live run in Studio | six scenarios as expected (one with a failed first attempt) | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) |
 
 The eight surviving mutants are redundant guards or defensive code; the reason for each is written in [`docs/MUTATION.md`](docs/MUTATION.md). Direct Mode uses mocked models and a mocked web: it runs no real consensus, no real model and no closure serialization by GenVM. Only the live run shows those.
 

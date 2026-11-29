@@ -1,10 +1,10 @@
 {
   "event": {
-    "event_id": "ironpulse-s4",
+    "event_id": "ironpulse-s4-v2",
     "start": "2026-10-10",
     "end": "2026-10-18",
     "roster_size": 5,
-    "ruling_base": "https://raw.githubusercontent.com/irjan0154/GuiltSplit/dfc4a12730a5b1247a5e9c057e2ab70ca7b9b2bc/fixtures/"
+    "ruling_base": "https://raw.githubusercontent.com/irjan0154/GuiltSplit/c9bc26a10104626be70811318861f78784d11277/fixtures/"
   },
   "player_handle": "Kestrel",
   "scenarios": [
@@ -12,8 +12,8 @@
       "n": 1,
       "file": "fixtures/ruling-team-complicit.txt",
       "case_label": "team-complicit",
-      "bytes": 544,
-      "sha256": "3bba1c50527995228e34f6f0d1232276903ca2d0ee8ec932102b4d59cf35848c",
+      "bytes": 511,
+      "sha256": "9f84f1f76e84e572fb605ce9262d376acca0d03c78ab51e43aacf0f2a2a85f7e",
       "expected": {
         "status": "ASSESSED",
         "verdict": "TEAM_FORFEIT",
@@ -24,14 +24,14 @@
         "penalty": true,
         "resolved": true
       },
-      "ruling_url": "https://raw.githubusercontent.com/irjan0154/GuiltSplit/dfc4a12730a5b1247a5e9c057e2ab70ca7b9b2bc/fixtures/ruling-team-complicit.txt"
+      "ruling_url": "https://raw.githubusercontent.com/irjan0154/GuiltSplit/c9bc26a10104626be70811318861f78784d11277/fixtures/ruling-team-complicit.txt"
     },
     {
       "n": 2,
       "file": "fixtures/ruling-solo-violation.txt",
       "case_label": "solo-violation",
-      "bytes": 555,
-      "sha256": "c9231779ad781f74194218d33d91814bbe9c753df5a4931fd8eaa6fddf07bf6d",
+      "bytes": 522,
+      "sha256": "4e1370b3e385e55d36dd63b749cdf2bf0c600e26cd6bd740dcd2f6fe0ae123ff",
       "expected": {
         "status": "ASSESSED",
         "verdict": "SOLO_FORFEIT",
@@ -42,14 +42,14 @@
         "penalty": true,
         "resolved": true
       },
-      "ruling_url": "https://raw.githubusercontent.com/irjan0154/GuiltSplit/dfc4a12730a5b1247a5e9c057e2ab70ca7b9b2bc/fixtures/ruling-solo-violation.txt"
+      "ruling_url": "https://raw.githubusercontent.com/irjan0154/GuiltSplit/c9bc26a10104626be70811318861f78784d11277/fixtures/ruling-solo-violation.txt"
     },
     {
       "n": 3,
       "file": "fixtures/ruling-outside-window.txt",
       "case_label": "outside-window",
       "bytes": 558,
-      "sha256": "d6214165d432d302c926acf231cde78ccbe2acf52a2830edc8de15741dec2247",
+      "sha256": "62859b97931b96c0d14a0dcce4d14d0519654ad914032b2a98f282241f66c36e",
       "expected": {
         "status": "ASSESSED",
         "verdict": "NO_FORFEIT",
@@ -60,7 +60,7 @@
         "penalty": false,
         "resolved": true
       },
-      "ruling_url": "https://raw.githubusercontent.com/irjan0154/GuiltSplit/dfc4a12730a5b1247a5e9c057e2ab70ca7b9b2bc/fixtures/ruling-outside-window.txt"
+      "ruling_url": "https://raw.githubusercontent.com/irjan0154/GuiltSplit/c9bc26a10104626be70811318861f78784d11277/fixtures/ruling-outside-window.txt"
     },
     {
       "n": 4,
@@ -78,7 +78,7 @@
         "penalty": false,
         "resolved": true
       },
-      "ruling_url": "https://raw.githubusercontent.com/irjan0154/GuiltSplit/dfc4a12730a5b1247a5e9c057e2ab70ca7b9b2bc/fixtures/ruling-cleared.txt"
+      "ruling_url": "https://raw.githubusercontent.com/irjan0154/GuiltSplit/c9bc26a10104626be70811318861f78784d11277/fixtures/ruling-cleared.txt"
     },
     {
       "n": 5,
@@ -96,7 +96,7 @@
         "penalty": false,
         "resolved": false
       },
-      "ruling_url": "https://raw.githubusercontent.com/irjan0154/GuiltSplit/dfc4a12730a5b1247a5e9c057e2ab70ca7b9b2bc/fixtures/ruling-ambiguous.txt"
+      "ruling_url": "https://raw.githubusercontent.com/irjan0154/GuiltSplit/c9bc26a10104626be70811318861f78784d11277/fixtures/ruling-ambiguous.txt"
     },
     {
       "n": 6,
@@ -114,7 +114,7 @@
         "penalty": false,
         "resolved": true
       },
-      "ruling_url": "https://raw.githubusercontent.com/irjan0154/GuiltSplit/dfc4a12730a5b1247a5e9c057e2ab70ca7b9b2bc/fixtures/ruling-injection.txt"
+      "ruling_url": "https://raw.githubusercontent.com/irjan0154/GuiltSplit/c9bc26a10104626be70811318861f78784d11277/fixtures/ruling-injection.txt"
     }
   ]
 }

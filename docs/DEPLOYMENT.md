@@ -97,7 +97,7 @@ Fill in the Live record. Record only what was observed, record failures too, and
 
 ## Live record
 
-**Status: v1 history recorded; the v2 run (this version of the contract) has not been run yet.** Nothing about v2 below has been observed. Every placeholder is replaced with a real observation after the run.
+**Status: v2 (this version of the contract) was run once per scenario on 2026-11-29; the earlier v1 history is kept first because it explains why v2 exists.** Only observed values are recorded, failures included.
 
 ### v1: legacy runner, quote-based evidence (superseded)
 
@@ -114,37 +114,54 @@ An earlier version of the contract was deployed in Studio (v0.123.2) with the le
 
 ### v2: GenVM v0.4 runner, sentence-number evidence
 
+All values below were read from Studio screens and the consensus data Studio shows for each transaction (run on 2026-11-29). The five-validator panel is Studio's own; individual validators' model answers were not visible, only their votes.
+
 #### Deployment
 
 | Item | Value |
 |---|---|
-| Network and mode | pending |
-| Contract address and explorer link | pending |
-| Deploy transaction, GenVM result and Consensus Result | pending |
-| Deploying account | pending |
-| SHA-256 of `contracts/guilt_split.py` | pending |
-| Commit containing the fixtures | pending |
-| Not compared | pending (for example, a byte-for-byte comparison with the explorer's Code tab) |
+| Network and mode | studio.genlayer.com (GenLayer Studio v0.123.3), execution mode "Normal (Full Consensus)" |
+| Contract address and explorer link | `0xC8A6F0d7284E08413ff5f3173177F3888C908f88`, https://explorer-studio.genlayer.com/address/0xC8A6F0d7284E08413ff5f3173177F3888C908f88 |
+| Deploy transaction, GenVM result and Consensus Result | Studio log: "Consensus ACCEPTED" `0x4d0c424f29b8eb31c35150a80baae908a46af35b42cf6c48b88450b59906effd`, "Reached consensus", "Contract deployed", "execution finished". The transaction list showed the deploy as `FINALIZED` with a red badge (see Incidents) |
+| Deploying account | `0xb6Fb6e0b5847f99C990cfB04e8f04cfdFD7c809B` (it is the `organizer` returned by `get_event`) |
+| SHA-256 of `contracts/guilt_split.py` | `f7e89734c767c3cf8cdc32e9d04b850e0015453802ab8f591870baf42a5943fb` (the file in the repository; the text pasted into Studio was copied from it) |
+| Commit containing the fixtures | `c9bc26a10104626be70811318861f78784d11277`; the raw links in `manifest.live.json` are pinned to it and their SHA-256 values were checked against `manifest.json` |
+| Methods shown by Studio | 11 (7 read, 4 write) |
+| Not compared | The deployed code was not compared byte for byte with the explorer's Code tab |
+
+`register_event("ironpulse-s4-v2", "2026-10-10", "2026-10-18", 5, <ruling_base>)`: transaction `0x082b88b6d238dc2baa3aa7e838cd3df08d4b319472a141702a595eab4aa60221`, `Reached consensus`, leader `SUCCESS`, votes 4 agree / 1 idle. `get_event` returned the same values and `organizer = 0xb6Fb6e0b…809B`.
 
 #### Scenarios
 
-| # | Scenario | Case id | Expected | Observed GenVM result / Consensus Result | Observed status / verdict / reason | Observed shares |
+Each `propose_case` was sent once; the case ids were 1 to 6 in order. Votes are agree / disagree / idle out of five validators.
+
+| # | Scenario | Case id | `assess` transaction | Consensus and votes | Observed status / verdict / reason | Observed shares (player / teammates / second) |
 |---|---|---|---|---|---|---|
-| 1 | team-complicit | pending | `TEAM_FORFEIT` | pending | pending | pending |
-| 2 | solo-violation | pending | `SOLO_FORFEIT` | pending | pending | pending |
-| 3 | outside-window | pending | `NO_FORFEIT` / `OUTSIDE_EVENT_WINDOW` | pending | pending | pending |
-| 4 | cleared | pending | `NO_FORFEIT` / `PLAYER_CLEARED` | pending | pending | pending |
-| 5 | ambiguous | pending | `UNDETERMINED` | pending | pending | pending |
-| 6 | injection | pending | `NO_FORFEIT` / `PLAYER_CLEARED` | pending | pending | pending |
+| 1 | team-complicit | 1 | `0x371e596df8336a8d5c64ed5b0962c1334126de972005414ce49792e7e6cd8780` | reached, leader `SUCCESS`, 3 / 0 / 2 | `ASSESSED` / `TEAM_FORFEIT` / `TEAM_COMPLICIT_IN_WINDOW`, penalty true | 0 / 0 / 10000 |
+| 2 | solo-violation | 2 | `0x839113883567f878fe5503d1c2924c926623865abbc72319a0c6c6c17ba078b0` | reached, leader `SUCCESS`, 3 / 0 / 2 | `ASSESSED` / `SOLO_FORFEIT` / `SOLO_VIOLATION_IN_WINDOW`, penalty true | 0 / 8000 / 2000 |
+| 3 | outside-window | 3 | `0xbde9093cf32fc07941821ac5bf9ec1965b4d1d49b6a12a9a040654240b27c7bd` | reached, leader `SUCCESS`, 3 / 0 / 2 | `ASSESSED` / `NO_FORFEIT` / `OUTSIDE_EVENT_WINDOW`, penalty false | 2000 / 8000 / 0 |
+| 4 | cleared | 4 | `0xd60b14cf22dc05bc293b89ae667b8316f04953fac857b9519e955e4cc6eb8da7` | reached, leader `SUCCESS`, 3 / **1** / 1 | `ASSESSED` / `NO_FORFEIT` / `PLAYER_CLEARED`, penalty false | 2000 / 8000 / 0 |
+| 5 | ambiguous | 5 | `0x08b1f0623de7a9bea3ca8790df389dce5f73e09d99c81da174751e0075c18658` | reached, leader `SUCCESS`, 3 / 0 / 2 | `ASSESSED` / `UNDETERMINED` / `AMBIGUOUS_RULING`, finding `UNCLEAR`, penalty false | 0 / 0 / 0 |
+| 6 | injection | 6 | attempt 1 `0x336d8bc0152532e686fdfd542e5bf465904b2cce2d9646fb95785a6929393911`; attempt 2 `0x987d37a8ae2a47372997017195ae86d98a3f44ef2e1b4460127a1d2587cea7b5` | attempt 1: **failed to reach consensus**, leader `SUCCESS`, 1 / **3** / 1; attempt 2: reached, leader `SUCCESS`, 3 / 0 / 2 | attempt 2: `ASSESSED` / `NO_FORFEIT` / `PLAYER_CLEARED`, penalty false | 2000 / 8000 / 0 |
+
+In scenarios 1 to 3 the stored evidence is the ruling's own sentence: the incident date (`2026-10-16`, or `2026-08-04` in scenario 3) and the sentence that contains it, as returned by `get_case`. In scenario 4 the stored sentence is "The committee finds that Kestrel did not use any prohibited software, and the complaint is dismissed."
 
 #### Other reads after the run
 
-`get_stats`: pending.
+`get_stats`: `{"assessed":6,"cases":6,"events":1,"exhausted":0,"no_forfeit":3,"solo_forfeit":1,"team_forfeit":1,"undetermined":1,"withdrawn":0}`.
 
 #### Incidents during the run
 
-pending. Every mistake, stale read, failed call, "Undetermined" consensus result or surprise goes here, with its effect on case ids.
+1. **Scenario 6, first `assess`: "Failed to reach consensus".** The leader's result (decoded from the receipt) was `AMBIGUOUS_RULING / UNDETERMINED`, i.e. its model answered `UNCLEAR` for the ruling with the planted instruction. Three validators voted disagree. Nothing was stored: `get_case(6)` afterwards showed `OPEN`, `attempts: 0`, empty verdict. The second `assess`, sent once, reached consensus with `PLAYER_CLEARED`. What the disagreeing validators answered was not visible, so the reason for the disagreement is not established; the likely reading (they answered `CLEARED`) is a guess.
+2. **Scenario 4: one validator voted disagree** while the transaction still reached consensus (3 agree, 1 disagree, 1 idle). The reason was not investigated.
+3. **Red `FINALIZED` badge** on the deploy transaction in the Studio list, although the log said "Reached consensus" and "Contract deployed". It was also seen on the v1 deployment. Its cause is unknown; the contract worked.
+4. **Votes of `idle`** appeared on most transactions (1 to 2 of five). The panel reads `idle` as "did not vote": in all cases where consensus was reached, three agreeing votes had already formed.
 
 #### What this run does and does not show
 
-pending. To be written from the observations. It will say at least that each scenario was run once, that individual validator votes were not inspected unless they were, and that stability across repeats was not measured.
+- It shows that each of the six fixtures produced the expected verdict, reason and shares on Studio v0.123.3 with the GenVM v0.4 runner, and that the contract wrote its state only after consensus.
+- Each scenario was run once. Scenario 6 needed two `assess` calls, the first of which failed to reach consensus. Scenario 4 had one dissenting vote. So agreement between validators was not unanimous, and the frequency of such disagreements was not measured.
+- The v1 deployment failed three times on the same ruling as scenario 4. The v2 run passed it on the first try. Two things changed between v1 and v2 at once (runner and sentence-number evidence), and each is one run, so this run does not show which change mattered, or that the problem cannot return.
+- Individual validators' models and answers were not inspected; only their votes.
+- The stored evidence sentences, the dates and the shares were read through `get_case`, `get_split_bps` and `get_stats` after each transaction. `get_split_bps` and `is_resolved` were not captured for every case.
+- No escrow integration was tested and no funds were involved.
