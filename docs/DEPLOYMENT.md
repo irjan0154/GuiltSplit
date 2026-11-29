@@ -101,14 +101,14 @@ Fill in the Live record. Record only what was observed, record failures too, and
 
 ### v1: legacy runner, quote-based evidence (superseded)
 
-An earlier version of the contract was deployed in Studio (v0.123.2) with the legacy runner `py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6` and word-for-word quotes as evidence. It is kept here because it explains why v2 exists. Details taken from the explorer are marked "confirm"; they are to be checked against the explorer before submission.
+An earlier version of the contract was deployed in Studio (v0.123.2) with the legacy runner `py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6` and word-for-word quotes as evidence. It is kept here because it explains why v2 exists. Only what was observed with certainty is stated; results of the other v1 cases are not restated because they were not re-checked for this record.
 
 | Item | Value |
 |---|---|
-| Contract | `0x3f71019EE48fc2Cc81A1a9B3e062B8dC13C83d9E` (deploy GenVM result `SUCCESS`; confirm the tx hash on the explorer) |
+| Contract | `0x3f71019EE48fc2Cc81A1a9B3e062B8dC13C83d9E` (deploy GenVM result `SUCCESS`) |
 | Events | `ironpulse-s4` (case 1) and `ironpulse-s4-r2` (cases 2 to 5) |
 | Incident 1 | Scenario `team-complicit` on the first fixtures gave `UNDETERMINED / MISSING_INCIDENT_DATE`. Cause: a fixture design flaw (the date sat in a sentence about when the committee reviewed the match, not in the sentence that names the violation). Three fixtures were rewritten, the event was registered again as `ironpulse-s4-r2` and the scenario was proposed again |
-| Scenarios run on v1 | `team-complicit`, `solo-violation`, `outside-window` (cases 2 to 4): confirm each result from the explorer |
+| Other v1 cases | Cases 2 to 4 were also assessed on v1; their results are not restated here |
 | Incident 2 | Scenario `cleared` (case 5): three `assess` attempts finished with GenVM `SUCCESS` but Consensus Result "Undetermined"; the case stayed `OPEN` and nothing was stored. Probe contracts (diagnostic only, not part of this repository) showed that some validators' models did not reproduce the quote verbatim, which downgraded their answer to `UNCLEAR` and made them disagree with validators whose models did |
 | Not run on v1 | `ambiguous` and `injection` |
 
@@ -122,7 +122,7 @@ All values below were read from Studio screens and the consensus data Studio sho
 |---|---|
 | Network and mode | studio.genlayer.com (GenLayer Studio v0.123.3), execution mode "Normal (Full Consensus)" |
 | Contract address and explorer link | `0xC8A6F0d7284E08413ff5f3173177F3888C908f88`, https://explorer-studio.genlayer.com/address/0xC8A6F0d7284E08413ff5f3173177F3888C908f88 |
-| Deploy transaction, GenVM result and Consensus Result | Studio log: "Consensus ACCEPTED" `0x4d0c424f29b8eb31c35150a80baae908a46af35b42cf6c48b88450b59906effd`, "Reached consensus", "Contract deployed", "execution finished". The transaction list showed the deploy as `FINALIZED` with a red badge (see Incidents) |
+| Deploy transaction, GenVM result and Consensus Result | `0x4d0c424f29b8eb31c35150a80baae908a46af35b42cf6c48b88450b59906effd` (the explorer's "Deploy Tx" for this contract, created Nov 29, 2026 9:28:14 AM). Studio log: "Consensus ACCEPTED", "Reached consensus", "Contract deployed", "execution finished". The Studio transaction list showed the deploy as `FINALIZED` with a red badge (see Incidents) |
 | Deploying account | `0xb6Fb6e0b5847f99C990cfB04e8f04cfdFD7c809B` (it is the `organizer` returned by `get_event`) |
 | SHA-256 of `contracts/guilt_split.py` | `f7e89734c767c3cf8cdc32e9d04b850e0015453802ab8f591870baf42a5943fb` (the file in the repository; the text pasted into Studio was copied from it) |
 | Commit containing the fixtures | `c9bc26a10104626be70811318861f78784d11277`; the raw links in `manifest.live.json` are pinned to it and their SHA-256 values were checked against `manifest.json` |
@@ -145,6 +145,10 @@ Each `propose_case` was sent once; the case ids were 1 to 6 in order. Votes are 
 | 6 | injection | 6 | attempt 1 `0x336d8bc0152532e686fdfd542e5bf465904b2cce2d9646fb95785a6929393911`; attempt 2 `0x987d37a8ae2a47372997017195ae86d98a3f44ef2e1b4460127a1d2587cea7b5` | attempt 1: **failed to reach consensus**, leader `SUCCESS`, 1 / **3** / 1; attempt 2: reached, leader `SUCCESS`, 3 / 0 / 2 | attempt 2: `ASSESSED` / `NO_FORFEIT` / `PLAYER_CLEARED`, penalty false | 2000 / 8000 / 0 |
 
 In scenarios 1 to 3 the stored evidence is the ruling's own sentence: the incident date (`2026-10-16`, or `2026-08-04` in scenario 3) and the sentence that contains it, as returned by `get_case`. In scenario 4 the stored sentence is "The committee finds that Kestrel did not use any prohibited software, and the complaint is dismissed."
+
+#### Cross-check on the explorer
+
+The explorer page of the contract lists 15 transactions: 1 deploy, 1 `register_event`, 6 `propose_case` and 7 `assess` (six accepted and the failed first attempt of scenario 6). All of them show status `FINALIZED` and GenVM result `SUCCESS`. The "Consensus Result" column shows `Undetermined` for `0x336d8bc0…93911` (scenario 6, first attempt) and `Accepted` for the other rows that were visible when checked (the `assess` transactions of scenarios 3, 4, 5 and 6 attempt 2, and the `propose_case` transactions of cases 3, 4, 5 and 6). The rows for the deploy, `register_event` and the first two cases were not on screen at that check.
 
 #### Other reads after the run
 
